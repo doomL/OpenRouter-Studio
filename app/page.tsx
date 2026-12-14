@@ -51,7 +51,7 @@ const features = [
     icon: Volume2Icon,
     title: "Audio Generation",
     description:
-      "Generate speech and other audio from models with audio output on OpenRouter — wire prompts or LLM text into an Audio Gen node.",
+      "Audio Gen is for music and generative audio. The Speech node uses text-to-speech models (voice and output format) via the speech API.",
   },
   {
     icon: UploadIcon,

@@ -49,6 +49,8 @@ export interface NodeOutput {
   text?: string;
   system?: string;
   image_url?: string;
+  /** Extra Images API results from `n` > 1. The first image stays on `image_url`. */
+  extra_image_urls?: string[];
   image_base64?: string;
   video_url?: string;
   audio_url?: string;
@@ -184,6 +186,7 @@ interface StudioState {
     image: Model[];
     video: Model[];
     audio: Model[];
+    speech: Model[];
     transcribe: Model[];
   } | null;
   setModels: (models: {
@@ -191,6 +194,7 @@ interface StudioState {
     image: Model[];
     video: Model[];
     audio: Model[];
+    speech: Model[];
     transcribe: Model[];
   }) => void;
 
@@ -284,6 +288,10 @@ export interface StudioServerSnapshot {
 }
 
 import type { VideoGenerationCapabilities } from "@/lib/openrouter-video-models";
+import type {
+  ImageGenerationCapabilities,
+  SpeechGenerationCapabilities,
+} from "@/lib/models";
 
 export interface Model {
   id: string;
@@ -294,10 +302,13 @@ export interface Model {
   context_length?: number;
   architecture?: { modality: string };
   output_modalities?: string[];
-  /** TTS-only models: voice ids from OpenRouter frontend API */
+  /** Voice ids from `supported_voices` or the Speech Models API */
   supported_tts_voices?: string[];
   /** From OpenRouter video models catalog */
   video_generation?: VideoGenerationCapabilities;
+  image_generation?: ImageGenerationCapabilities;
+  speech_generation?: SpeechGenerationCapabilities;
+  transcription_api?: "transcriptions" | "chat";
 }
 
 export const useStudioStore = create<StudioState>()(

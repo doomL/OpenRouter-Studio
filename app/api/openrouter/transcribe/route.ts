@@ -5,6 +5,10 @@ import {
   resolveImageUrlForOpenRouter,
 } from "@/lib/studio-blob-for-openrouter";
 import { parseDataUrlToBuffer } from "@/lib/studio-media-blob-fields";
+import {
+  buildTranscriptionApiPayload,
+  transcriptTextFromResponse,
+} from "@/lib/openrouter-transcription";
 
 function mimeTypeToOpenRouterAudioFormat(mime: string): string {
   const m = mime.toLowerCase();
@@ -110,6 +114,45 @@ export async function POST(req: NextRequest) {
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Could not load audio.";
       return NextResponse.json({ error: { message: msg } }, { status: 400 });
+    }
+
+    if (body.transcriptionApi === "transcriptions") {
+      const payload = buildTranscriptionApiPayload({
+        model,
+        audioBase64: inputAudio.data,
+        format: inputAudio.format,
+        instruction,
+      });
+      const res = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": "https://openrouter-studio.local",
+          "X-Title": "OpenRouter Studio",
+        },
+        body: JSON.stringify(payload),
+      });
+      const raw = await res.text();
+      let data: unknown;
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        return NextResponse.json(
+          { error: { message: raw.slice(0, 400) || "Transcription returned non-JSON." } },
+          { status: 502 }
+        );
+      }
+      if (!res.ok) {
+        return NextResponse.json(
+          typeof data === "object" && data ? data : { error: { message: raw.slice(0, 400) } },
+          { status: res.status }
+        );
+      }
+      const text = transcriptTextFromResponse(data) || "No transcript in response.";
+      const usage =
+        data && typeof data === "object" ? (data as { usage?: unknown }).usage : undefined;
+      return NextResponse.json({ text, usage });
     }
 
     const messages: Array<Record<string, unknown>> = [

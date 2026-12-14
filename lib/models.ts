@@ -14,10 +14,41 @@ export interface OpenRouterModel {
   context_length?: number;
   /** From OpenRouter `output_modalities` — used to pick the correct canvas category */
   output_modalities?: string[];
-  /** TTS voice ids from OpenRouter `supported_tts_voices` (playground list) */
+  /**
+   * Voice ids. OpenRouter publishes these as `supported_voices` on the Models API,
+   * or as `output_modalities[].supported_parameters.voice.values` on the Speech Models API.
+   * `supported_tts_voices` is kept as the same list for older callers.
+   */
   supported_tts_voices?: string[];
   /** From GET /api/v1/videos/models — aspect ratios, durations, resolutions, etc. */
   video_generation?: VideoGenerationCapabilities;
+  /** How to generate images, plus the parameters the Images API advertises. */
+  image_generation?: ImageGenerationCapabilities;
+  /** Voices and output formats from the Speech Models API. */
+  speech_generation?: SpeechGenerationCapabilities;
+  /** Dedicated transcriptions endpoint, or chat completions with input audio. */
+  transcription_api?: "transcriptions" | "chat";
+}
+
+/** Parameters advertised by GET /api/v1/images/models for one image model. */
+export interface ImageGenerationCapabilities {
+  /** `images` is POST /api/v1/images. `chat` is chat completions with image output. */
+  api: "images" | "chat";
+  aspectRatios: string[];
+  resolutions: string[];
+  nMin: number;
+  nMax: number;
+  /** Null when the model does not list `input_references`. */
+  referenceMin: number | null;
+  referenceMax: number | null;
+}
+
+/** Parameters advertised for POST /api/v1/audio/speech. */
+export interface SpeechGenerationCapabilities {
+  voices: string[];
+  /** No published voice enum. Omit `voice` unless the user typed an id. */
+  voiceUnlisted: boolean;
+  responseFormats: string[];
 }
 
 /**
@@ -173,11 +204,13 @@ export function categorizeModels(models: Record<string, unknown>[]) {
   const image: OpenRouterModel[] = [];
   const video: OpenRouterModel[] = [];
   const audio: OpenRouterModel[] = [];
+  const speech: OpenRouterModel[] = [];
   const transcribe: OpenRouterModel[] = [];
 
   const seenImage = new Set<string>();
   const seenVideo = new Set<string>();
   const seenAudio = new Set<string>();
+  const seenSpeech = new Set<string>();
   const seenTranscribe = new Set<string>();
 
   for (const raw of models) {
@@ -212,7 +245,7 @@ export function categorizeModels(models: Record<string, unknown>[]) {
     const priceLabel =
       priceLabelFromDisplayPricing(displayPricing) ?? extractGenPrice(pricingJson);
 
-    const ttsVoicesRaw = raw.supported_tts_voices;
+    const ttsVoicesRaw = raw.supported_voices ?? raw.supported_tts_voices;
     const supported_tts_voices = Array.isArray(ttsVoicesRaw)
       ? ttsVoicesRaw.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
       : undefined;
@@ -245,12 +278,14 @@ export function categorizeModels(models: Record<string, unknown>[]) {
       seenVideo.add(id);
     }
 
-    if (
-      (outputMods.includes("audio") || outputMods.includes("speech")) &&
-      !seenAudio.has(id)
-    ) {
+    if (outputMods.includes("audio") && !seenAudio.has(id)) {
       audio.push(model);
       seenAudio.add(id);
+    }
+
+    if (outputMods.includes("speech") && !seenSpeech.has(id)) {
+      speech.push(model);
+      seenSpeech.add(id);
     }
 
     const supportsTranscription =
@@ -262,7 +297,7 @@ export function categorizeModels(models: Record<string, unknown>[]) {
     }
   }
 
-  return { text, image, video, audio, transcribe };
+  return { text, image, video, audio, speech, transcribe };
 }
 
 /**

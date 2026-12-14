@@ -9,6 +9,8 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "tsx --test lib/*.test.ts",
+    "typecheck": "tsc --noEmit",
     "migrate:studio-blobs": "tsx scripts/migrate-studio-inline-media.ts"
   },
   "dependencies": {

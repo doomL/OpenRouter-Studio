@@ -3,12 +3,30 @@ import { auth } from "@/lib/auth";
 import { fetchFromOpenRouter } from "@/lib/openrouter";
 import { extractGeneratedImageUrl } from "@/lib/openrouter-image-response";
 import {
+  buildImagesApiPayload,
+  dataUrlFromImagesApiImage,
+  parseImagesApiImages,
+} from "@/lib/openrouter-images-api";
+import {
   refUrlsNeedStudioAuth,
   resolveImageUrlForOpenRouter,
 } from "@/lib/studio-blob-for-openrouter";
 
 /** Platforms that honor this (e.g. Vercel) won’t kill the function mid-generation. */
 export const maxDuration = 300;
+
+async function inlineRemoteImage(imageUrl: string): Promise<string> {
+  if (!imageUrl.startsWith("http://") && !imageUrl.startsWith("https://")) return imageUrl;
+  try {
+    const imgRes = await fetch(imageUrl);
+    if (!imgRes.ok) return imageUrl;
+    const contentType = (imgRes.headers.get("content-type") || "image/png").split(";")[0].trim();
+    const buf = await imgRes.arrayBuffer();
+    return `data:${contentType};base64,${Buffer.from(buf).toString("base64")}`;
+  } catch {
+    return imageUrl;
+  }
+}
 
 export async function POST(req: NextRequest) {
   const apiKey = req.headers.get("x-api-key");
@@ -103,6 +121,75 @@ export async function POST(req: NextRequest) {
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to resolve reference images";
       return NextResponse.json({ error: { message: msg } }, { status: 400 });
+    }
+
+    if (body.imageApi === "images") {
+      const n = typeof body.n === "number" ? body.n : undefined;
+      const resolution =
+        typeof body.resolution === "string" && body.resolution.trim()
+          ? body.resolution.trim()
+          : typeof image_size === "string" && image_size.trim()
+            ? image_size
+            : undefined;
+      const aspect =
+        typeof aspect_ratio === "string" && aspect_ratio.trim() ? aspect_ratio.trim() : undefined;
+      const payload = buildImagesApiPayload({
+        model: typeof model === "string" ? model : "",
+        prompt: typeof prompt === "string" ? prompt : "",
+        aspectRatio: aspect,
+        resolution,
+        n,
+        referenceUrls: resolvedRefUrls,
+      });
+      const res = await fetch("https://openrouter.ai/api/v1/images", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": "https://openrouter-studio.local",
+          "X-Title": "OpenRouter Studio",
+        },
+        body: JSON.stringify(payload),
+      });
+      const raw = await res.text();
+      let data: unknown;
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        return NextResponse.json(
+          {
+            error: {
+              message: `OpenRouter returned non-JSON (proxy or gateway issue?). First bytes: ${raw.slice(0, 180).replace(/\s+/g, " ")}`,
+            },
+          },
+          { status: 502 }
+        );
+      }
+      if (!res.ok) {
+        return NextResponse.json(
+          typeof data === "object" && data ? data : { error: { message: raw.slice(0, 400) } },
+          { status: res.status }
+        );
+      }
+      const parsed = parseImagesApiImages(data);
+      const urls: string[] = [];
+      for (const image of parsed) {
+        const rawUrl = dataUrlFromImagesApiImage(image);
+        if (!rawUrl) continue;
+        urls.push(await inlineRemoteImage(rawUrl));
+      }
+      if (urls.length === 0) {
+        return NextResponse.json(
+          {
+            error: {
+              message: "The Images API returned no image. Try another model or adjust the prompt.",
+              model,
+            },
+          },
+          { status: 502 }
+        );
+      }
+      return NextResponse.json({ data: urls.map((url) => ({ url })) });
     }
 
     const messages: Array<Record<string, unknown>> = [];

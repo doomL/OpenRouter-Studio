@@ -7,6 +7,7 @@ import { ImageNode } from "./ImageNode";
 import { BackgroundRemovalNode } from "./BackgroundRemovalNode";
 import { VideoNode } from "./VideoNode";
 import { AudioNode } from "./AudioNode";
+import { SpeechNode } from "./SpeechNode";
 import { TranscribeNode } from "./TranscribeNode";
 import { OutputNode } from "./OutputNode";
 import { NoteNode } from "./NoteNode";
@@ -21,6 +22,7 @@ export const nodeTypes: NodeTypes = {
   bgRemove: BackgroundRemovalNode,
   videoGen: VideoNode,
   audioGen: AudioNode,
+  speechGen: SpeechNode,
   transcribe: TranscribeNode,
   output: OutputNode,
   note: NoteNode,
@@ -80,9 +82,16 @@ export const nodeDefinitions = [
   {
     type: "audioGen",
     label: "Audio Gen",
-    description: "Generate speech or songs",
+    description: "Music and generative audio",
     color: "bg-pink-700",
     icon: "audio",
+  },
+  {
+    type: "speechGen",
+    label: "Speech",
+    description: "Text to speech",
+    color: "bg-violet-700",
+    icon: "speech",
   },
   {
     type: "transcribe",

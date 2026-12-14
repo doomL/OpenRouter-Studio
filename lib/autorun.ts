@@ -45,6 +45,7 @@ const EXECUTABLE_TYPES = new Set([
   "imageGen",
   "videoGen",
   "audioGen",
+  "speechGen",
   "transcribe",
 ]);
 

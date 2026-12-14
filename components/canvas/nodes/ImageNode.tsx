@@ -19,6 +19,11 @@ import { ModelSelector } from "@/components/ui/ModelSelector";
 import { HandleLabel } from "@/components/canvas/HandleLabel";
 import { getCanvasSelectContentProps } from "@/lib/canvas-floating-props";
 import { modalitiesForImageRequest } from "@/lib/models";
+import {
+  ImageParamFields,
+  resolveImageRequest,
+  useImageRequestFields,
+} from "@/components/canvas/nodes/ImageParamFields";
 import { readJsonResponse } from "@/lib/read-json-response";
 import { fetchWithRetry, STUDIO_FETCH_MAX_ATTEMPTS } from "@/lib/fetch-with-retry";
 import { NodeMediaHistoryButton } from "@/components/studio/NodeMediaHistoryButton";
@@ -45,6 +50,7 @@ function ImageNodeComponent({ id, data }: NodeProps) {
   const nodeLabel = (data.label as string) || "Image Generation";
   const aspectRatio = (data.aspectRatio as string) || "1:1";
   const imageSize = (data.imageSize as string) || "1K";
+  const imageCount = Number(data.imageCount ?? 1) || 1;
   const mode = (data.mode as string) || "text2img";
   const font1Url = (data.font1Url as string) || "";
   const font1Text = (data.font1Text as string) || "";
@@ -84,6 +90,7 @@ function ImageNodeComponent({ id, data }: NodeProps) {
     );
   }, [id, upstreamImageSig]);
   const isSourcefulModel = model.startsWith("sourceful/");
+  const imageFields = useImageRequestFields(model, aspectRatio, imageSize, imageCount);
 
   const handleCount = Math.max(dynamicCount, connectedRefs.length + 1);
 
@@ -122,14 +129,23 @@ function ImageNodeComponent({ id, data }: NodeProps) {
       const imageRefs = getImageRefInputs(id, edges, nodeOutputs, nodes);
       const prompt = (inputs.prompt || inputs.text || "").trim();
 
+      const caps = useStudioStore
+        .getState()
+        .models?.image.find((m) => m.id === model)?.image_generation;
+      const requestFields = resolveImageRequest(caps, aspectRatio, imageSize, imageCount);
       const body: Record<string, unknown> = {
         model,
         prompt,
         mode,
-        aspect_ratio: aspectRatio,
-        image_size: imageSize,
+        imageApi: requestFields.imageApi,
         modalities: modalitiesForImageRequest(),
       };
+      if (requestFields.aspectRatio) body.aspect_ratio = requestFields.aspectRatio;
+      if (requestFields.resolution) {
+        if (requestFields.imageApi === "images") body.resolution = requestFields.resolution;
+        else body.image_size = requestFields.resolution;
+      }
+      if (requestFields.n) body.n = requestFields.n;
 
       const refUrls = imageRefs
         .filter((r) => r.handle.startsWith("image_ref_"))
@@ -140,10 +156,15 @@ function ImageNodeComponent({ id, data }: NodeProps) {
         })
         .map((r) => r.url);
       if (refUrls.length > 0) {
+        if (!requestFields.acceptsReferences) {
+          throw new Error(
+            "This model does not accept reference images. Pick a model that lists input references, or disconnect the image inputs."
+          );
+        }
         body.images = refUrls;
       }
 
-      if (isSourcefulModel) {
+      if (isSourcefulModel && requestFields.imageApi === "chat") {
         const fontInputs = [
           { font_url: font1Url.trim(), text: font1Text.trim() },
           { font_url: font2Url.trim(), text: font2Text.trim() },
@@ -217,21 +238,29 @@ function ImageNodeComponent({ id, data }: NodeProps) {
         throw new Error(msg);
       }
 
-      const imageUrl = result.data?.[0]?.url;
-      if (!imageUrl) {
+      const urls = (result.data ?? [])
+        .map((item) => item.url)
+        .filter((url): url is string => typeof url === "string" && url.length > 0)
+        .map((imageUrl) =>
+          imageUrl.startsWith("data:")
+            ? imageUrl
+            : imageUrl.length > 1000
+              ? `data:image/png;base64,${imageUrl}`
+              : imageUrl
+        );
+      const finalUrl = urls[0];
+      if (!finalUrl) {
         throw new Error(
           "No image URL in response (unexpected shape). Check the Network tab for /api/openrouter/image — if status is 502, fix proxy timeouts; if 200, try another image-capable model."
         );
       }
 
-      const finalUrl = imageUrl.startsWith("data:")
-        ? imageUrl
-        : imageUrl.length > 1000
-        ? `data:image/png;base64,${imageUrl}`
-        : imageUrl;
-
       updateNodeData(id, { generatedImage: finalUrl });
-      setNodeOutput(id, { image_url: finalUrl, status: "done" });
+      setNodeOutput(id, {
+        image_url: finalUrl,
+        extra_image_urls: urls.slice(1),
+        status: "done",
+      });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Unknown error";
       setNodeOutput(id, {
@@ -246,6 +275,7 @@ function ImageNodeComponent({ id, data }: NodeProps) {
     apiKey,
     aspectRatio,
     imageSize,
+    imageCount,
     mode,
     isSourcefulModel,
     font1Url,
@@ -315,53 +345,17 @@ function ImageNodeComponent({ id, data }: NodeProps) {
           </Select>
         </div>
 
-        <div>
-          <Label className="text-xs text-muted-foreground">Aspect Ratio</Label>
-          <Select
-            value={aspectRatio}
-            onValueChange={(v) => v && updateNodeData(id, { aspectRatio: v })}
-          >
-            <SelectTrigger className="h-7 text-xs bg-studio-node-input border-studio-node-border">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent {...getCanvasSelectContentProps()}>
-              <SelectItem value="1:1">1:1</SelectItem>
-              <SelectItem value="2:3">2:3</SelectItem>
-              <SelectItem value="3:2">3:2</SelectItem>
-              <SelectItem value="3:4">3:4</SelectItem>
-              <SelectItem value="16:9">16:9</SelectItem>
-              <SelectItem value="9:16">9:16</SelectItem>
-              <SelectItem value="4:3">4:3</SelectItem>
-              <SelectItem value="4:5">4:5</SelectItem>
-              <SelectItem value="5:4">5:4</SelectItem>
-              <SelectItem value="21:9">21:9</SelectItem>
-              <SelectItem value="1:4">1:4</SelectItem>
-              <SelectItem value="4:1">4:1</SelectItem>
-              <SelectItem value="1:8">1:8</SelectItem>
-              <SelectItem value="8:1">8:1</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <ImageParamFields
+          modelId={model}
+          aspectRatio={aspectRatio}
+          resolution={imageSize}
+          count={imageCount}
+          onAspectRatio={(v) => updateNodeData(id, { aspectRatio: v })}
+          onResolution={(v) => updateNodeData(id, { imageSize: v })}
+          onCount={(v) => updateNodeData(id, { imageCount: v })}
+        />
 
-        <div>
-          <Label className="text-xs text-muted-foreground">Image Size</Label>
-          <Select
-            value={imageSize}
-            onValueChange={(v) => v && updateNodeData(id, { imageSize: v })}
-          >
-            <SelectTrigger className="h-7 text-xs bg-studio-node-input border-studio-node-border">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent {...getCanvasSelectContentProps()}>
-              <SelectItem value="0.5K">0.5K</SelectItem>
-              <SelectItem value="1K">1K</SelectItem>
-              <SelectItem value="2K">2K</SelectItem>
-              <SelectItem value="4K">4K</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        {isSourcefulModel && (
+        {isSourcefulModel && imageFields.imageApi === "chat" && (
           <>
             <div className="rounded border border-studio-node-border p-2 space-y-2">
               <p className="text-[10px] text-muted-foreground">
@@ -430,6 +424,12 @@ function ImageNodeComponent({ id, data }: NodeProps) {
           </>
         )}
 
+        {connectedRefs.length > 0 && !imageFields.acceptsReferences && (
+          <p className="text-[10px] text-amber-400 leading-snug">
+            This model does not accept reference images. Disconnect them or pick an edit model.
+          </p>
+        )}
+
         {connectedRefs.length > 0 && (
           <div className="flex gap-1 flex-wrap">
             {connectedRefs.map((ref) => (
@@ -453,12 +453,24 @@ function ImageNodeComponent({ id, data }: NodeProps) {
         </Button>
 
         {nodeOutput?.image_url && (
-          <div className="mt-2">
+          <div className="mt-2 space-y-1">
             <img
               src={nodeOutput.image_url}
               alt="generated"
               className="w-full max-h-[200px] rounded object-contain bg-studio-node-input"
             />
+            {nodeOutput.extra_image_urls && nodeOutput.extra_image_urls.length > 0 && (
+              <div className="flex gap-1 flex-wrap">
+                {nodeOutput.extra_image_urls.map((url) => (
+                  <img
+                    key={url.slice(0, 48)}
+                    src={url}
+                    alt="generated extra"
+                    className="h-14 w-14 rounded object-cover border border-studio-node-border"
+                  />
+                ))}
+              </div>
+            )}
             <Button
               type="button"
               size="sm"

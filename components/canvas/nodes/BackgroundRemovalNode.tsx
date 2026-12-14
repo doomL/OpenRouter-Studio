@@ -13,6 +13,7 @@ import { HandleLabel } from "@/components/canvas/HandleLabel";
 import { readJsonResponse } from "@/lib/read-json-response";
 import { fetchWithRetry, STUDIO_FETCH_MAX_ATTEMPTS } from "@/lib/fetch-with-retry";
 import { modalitiesForImageRequest } from "@/lib/models";
+import { ImageParamFields, resolveImageRequest } from "@/components/canvas/nodes/ImageParamFields";
 import { NodeMediaHistoryButton } from "@/components/studio/NodeMediaHistoryButton";
 import { pickInlineOrBlobUrl, studioBlobFetchUrl } from "@/lib/studio-node-media-url";
 
@@ -95,6 +96,9 @@ function BackgroundRemovalNodeComponent({ id, data }: NodeProps) {
   const model = (data.model as string) || "";
   const nodeLabel = (data.label as string) || "Background Remove";
   const instruction = (data.instruction as string) || DEFAULT_PROMPT;
+  const aspectRatio = (data.aspectRatio as string) || "1:1";
+  const imageSize = (data.imageSize as string) || "1K";
+  const imageCount = Number(data.imageCount ?? 1) || 1;
   const keyColor = (data.keyColor as string) || "#00ff00";
   const tolerance = Number(data.tolerance ?? 35);
   const softness = Number(data.softness ?? 30);
@@ -164,6 +168,29 @@ function BackgroundRemovalNodeComponent({ id, data }: NodeProps) {
     try {
       const basePrompt = (inputs.prompt || instruction || DEFAULT_PROMPT).trim();
       const prompt = `${basePrompt}\nUse this exact background color: ${keyColor}.`;
+      const caps = useStudioStore
+        .getState()
+        .models?.image.find((m) => m.id === model)?.image_generation;
+      const requestFields = resolveImageRequest(caps, aspectRatio, imageSize, imageCount);
+      if (!requestFields.acceptsReferences) {
+        throw new Error(
+          "This model does not accept an input image. Pick a model with input references, or a multimodal image model."
+        );
+      }
+      const payload: Record<string, unknown> = {
+        model,
+        prompt,
+        mode: "img2img",
+        images: [sourceImage],
+        imageApi: requestFields.imageApi,
+        modalities: modalitiesForImageRequest(),
+      };
+      if (requestFields.aspectRatio) payload.aspect_ratio = requestFields.aspectRatio;
+      if (requestFields.resolution) {
+        if (requestFields.imageApi === "images") payload.resolution = requestFields.resolution;
+        else payload.image_size = requestFields.resolution;
+      }
+      if (requestFields.n) payload.n = requestFields.n;
       const res = await fetchWithRetry(
         "/api/openrouter/image",
         {
@@ -172,13 +199,7 @@ function BackgroundRemovalNodeComponent({ id, data }: NodeProps) {
             "Content-Type": "application/json",
             "x-api-key": apiKey,
           },
-          body: JSON.stringify({
-            model,
-            prompt,
-            mode: "img2img",
-            images: [sourceImage],
-            modalities: modalitiesForImageRequest(),
-          }),
+          body: JSON.stringify(payload),
         },
         { maxAttempts: STUDIO_FETCH_MAX_ATTEMPTS }
       );
@@ -243,6 +264,9 @@ function BackgroundRemovalNodeComponent({ id, data }: NodeProps) {
     nodes,
     nodeOutputs,
     instruction,
+    aspectRatio,
+    imageSize,
+    imageCount,
     keyColor,
     tolerance,
     softness,
@@ -288,6 +312,15 @@ function BackgroundRemovalNodeComponent({ id, data }: NodeProps) {
           category="image"
           value={model}
           onChange={(v) => updateNodeData(id, { model: v })}
+        />
+        <ImageParamFields
+          modelId={model}
+          aspectRatio={aspectRatio}
+          resolution={imageSize}
+          count={imageCount}
+          onAspectRatio={(v) => updateNodeData(id, { aspectRatio: v })}
+          onResolution={(v) => updateNodeData(id, { imageSize: v })}
+          onCount={(v) => updateNodeData(id, { imageCount: v })}
         />
         <div>
           <Label className="text-xs text-muted-foreground">Instruction</Label>
