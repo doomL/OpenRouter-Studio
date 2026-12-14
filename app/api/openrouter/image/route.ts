@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { requireApiUser } from "@/lib/api-session";
 import { fetchFromOpenRouter } from "@/lib/openrouter";
 import { extractGeneratedImageUrl } from "@/lib/openrouter-image-response";
 import {
@@ -7,10 +7,7 @@ import {
   dataUrlFromImagesApiImage,
   parseImagesApiImages,
 } from "@/lib/openrouter-images-api";
-import {
-  refUrlsNeedStudioAuth,
-  resolveImageUrlForOpenRouter,
-} from "@/lib/studio-blob-for-openrouter";
+import { resolveImageUrlForOpenRouter } from "@/lib/studio-blob-for-openrouter";
 
 /** Platforms that honor this (e.g. Vercel) won’t kill the function mid-generation. */
 export const maxDuration = 300;
@@ -29,6 +26,10 @@ async function inlineRemoteImage(imageUrl: string): Promise<string> {
 }
 
 export async function POST(req: NextRequest) {
+  const gate = await requireApiUser();
+  if (!gate.ok) return gate.response;
+  const userId = gate.userId;
+
   const apiKey = req.headers.get("x-api-key");
   if (!apiKey) {
     return NextResponse.json({ error: "API key required" }, { status: 401 });
@@ -79,25 +80,6 @@ export async function POST(req: NextRequest) {
           .filter((x) => x.length > 0)
           .slice(0, 4)
       : [];
-
-    const allUrlsForBlobAuth = [
-      ...refUrls,
-      ...fontPairsRaw.map((f) => f.font_url),
-      ...superResUrlsRaw,
-    ];
-
-    const session = await auth();
-    const userId = session?.user?.id;
-
-    if (refUrlsNeedStudioAuth(allUrlsForBlobAuth) && !userId) {
-      return NextResponse.json(
-        {
-          error:
-            "Sign in is required to use Studio-saved blob images as references; OpenRouter cannot fetch private /api/studio/blobs URLs.",
-        },
-        { status: 401 }
-      );
-    }
 
     let resolvedRefUrls: string[];
     let resolvedFontInputs: Array<{ font_url: string; text: string }>;

@@ -37,6 +37,8 @@ import {
   normalizeVideoModelId,
 } from "@/lib/openrouter-video-models";
 import { enqueueVideoPersist } from "@/lib/video-persist-queue";
+import { downloadAuthedMedia, useAuthedObjectUrl } from "@/lib/authed-video-client";
+import { openRouterVideoDownloadPath, stripUrlApiKey } from "@/lib/strip-url-api-key";
 
 function videoRefPreviewOrder(handle: string): number {
   if (handle === "first_frame") return 0;
@@ -157,13 +159,13 @@ function VideoNodeComponent({ id, data }: NodeProps) {
       !nodeOutput?.video_url &&
       nodeOutput?.status !== "loading"
     ) {
-      const proxyUrl = `/api/openrouter/video/download?jobId=${videoJob.jobId}&index=0&key=${encodeURIComponent(apiKey)}`;
+      const proxyUrl = openRouterVideoDownloadPath(videoJob.jobId, 0);
       setNodeOutput(id, { video_url: proxyUrl, status: "done" });
-      if (videoJob.videoUrl?.startsWith("http")) {
+      if (videoJob.videoUrl?.startsWith("http") || (videoJob.videoUrl && videoJob.videoUrl.includes("key="))) {
         setVideoJob(id, { ...videoJob, videoUrl: proxyUrl });
       }
     }
-  }, [apiKey, id, nodeOutput?.video_url, nodeOutput?.status, setNodeOutput, setVideoJob, videoJob]);
+  }, [id, nodeOutput?.video_url, nodeOutput?.status, setNodeOutput, setVideoJob, videoJob]);
 
   useEffect(() => {
     if (!persistedVideoUrl || nodeOutput?.video_url) return;
@@ -178,10 +180,13 @@ function VideoNodeComponent({ id, data }: NodeProps) {
   useEffect(() => {
     if (videoJob?.status !== "completed" || !videoJob.jobId) return;
     if (outputVideoBlobId || hasPendingInlineOutput) return;
-    const proxyUrl = `/api/openrouter/video/download?jobId=${videoJob.jobId}&index=0&key=${encodeURIComponent(apiKey)}`;
+    const proxyUrl = openRouterVideoDownloadPath(videoJob.jobId, 0);
     const cancelQueue = enqueueVideoPersist(async () => {
       try {
-        const res = await fetch(proxyUrl);
+        const res = await fetch(proxyUrl, {
+          credentials: "include",
+          headers: apiKey ? { "x-api-key": apiKey } : {},
+        });
         if (!res.ok) return;
         const fresh = useStudioStore.getState().nodes.find((n) => n.id === id)?.data as
           | Record<string, unknown>
@@ -267,7 +272,7 @@ function VideoNodeComponent({ id, data }: NodeProps) {
         }>(res);
 
         if (result.status === "completed") {
-          const proxyUrl = `/api/openrouter/video/download?jobId=${videoJob.jobId}&index=0&key=${encodeURIComponent(apiKey)}`;
+          const proxyUrl = openRouterVideoDownloadPath(videoJob.jobId, 0);
           setVideoJob(id, { ...videoJob, status: "completed", videoUrl: proxyUrl });
           setNodeOutput(id, { video_url: proxyUrl, status: "done" });
           // Track actual cost from usage
@@ -478,32 +483,28 @@ function VideoNodeComponent({ id, data }: NodeProps) {
     `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
 
   /** Prefer live output URL (newest generation); fall back like image node — avoids stale persisted data: URLs shadowing a fresh job. */
-  const previewVideoUrl =
+  const previewSource =
     nodeOutput?.video_url ||
     persistedVideoUrl ||
-    (videoJob?.status === "completed" ? videoJob.videoUrl : undefined);
+    (videoJob?.status === "completed" && videoJob.videoUrl
+      ? stripUrlApiKey(videoJob.videoUrl)
+      : undefined);
+  const previewVideoUrl = useAuthedObjectUrl(previewSource);
 
   const handleDownload = useCallback(() => {
     const src =
       nodeOutput?.video_url ||
       persistedVideoUrl ||
-      (videoJob?.status === "completed" ? videoJob.videoUrl : undefined);
+      (videoJob?.status === "completed" && videoJob.videoUrl
+        ? stripUrlApiKey(videoJob.videoUrl)
+        : undefined);
     if (!src) return;
-    let url = src;
-    if (
-      videoJob?.jobId &&
-      !persistedVideoUrl &&
-      !nodeOutput?.video_url &&
-      videoJob?.status === "completed"
-    ) {
-      url = `/api/openrouter/video/download?jobId=${videoJob.jobId}&index=0&key=${encodeURIComponent(apiKey)}`;
-    }
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${videoJob?.jobId ?? "video"}.mp4`;
-    a.click();
+    const url =
+      videoJob?.jobId && !persistedVideoUrl && !nodeOutput?.video_url && videoJob.status === "completed"
+        ? openRouterVideoDownloadPath(videoJob.jobId, 0)
+        : src;
+    void downloadAuthedMedia(url, `${videoJob?.jobId ?? "video"}.mp4`);
   }, [
-    apiKey,
     persistedVideoUrl,
     videoJob?.jobId,
     videoJob?.status,
@@ -720,14 +721,18 @@ function VideoNodeComponent({ id, data }: NodeProps) {
           )}
         </Button>
 
-        {previewVideoUrl ? (
+        {previewSource ? (
           <div className="mt-2 space-y-1">
-            <video
-              key={previewVideoUrl}
-              controls
-              src={previewVideoUrl}
-              className="w-full max-h-[200px] rounded bg-black"
-            />
+            {previewVideoUrl ? (
+              <video
+                key={previewVideoUrl}
+                controls
+                src={previewVideoUrl}
+                className="w-full max-h-[200px] rounded bg-black"
+              />
+            ) : (
+              <p className="text-[10px] text-muted-foreground">Loading preview…</p>
+            )}
             <div className="flex items-center justify-between">
               {!persistedVideoUrl ? (
                 <Badge

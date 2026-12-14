@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useStudioStore } from "@/lib/store";
 import { HandleLabel } from "@/components/canvas/HandleLabel";
+import { downloadAuthedMedia, useAuthedObjectUrl } from "@/lib/authed-video-client";
+import { isOpenRouterVideoDownloadUrl, stripUrlApiKey } from "@/lib/strip-url-api-key";
 
 function OutputNodeComponent({ id, data }: NodeProps) {
   const updateNodeData = useStudioStore((s) => s.updateNodeData);
@@ -43,10 +45,17 @@ function OutputNodeComponent({ id, data }: NodeProps) {
     return { text, imageUrl, videoUrl, audioUrl };
   }, [id, edges, nodeOutputs]);
 
+  const playableVideoUrl = useAuthedObjectUrl(videoUrl);
+
   const handleDownload = useCallback(
     (url: string, ext: string) => {
+      if (ext === "mp4") {
+        void downloadAuthedMedia(url, `output-${id}.${ext}`);
+        return;
+      }
+      const safe = stripUrlApiKey(url);
       const a = document.createElement("a");
-      a.href = url;
+      a.href = safe;
       a.download = `output-${id}.${ext}`;
       a.click();
     },
@@ -91,11 +100,15 @@ function OutputNodeComponent({ id, data }: NodeProps) {
 
         {videoUrl && (
           <div className="space-y-1">
-            <video
-              controls
-              src={videoUrl}
-              className="w-full max-h-[300px] rounded bg-black"
-            />
+            {playableVideoUrl ? (
+              <video
+                controls
+                src={playableVideoUrl}
+                className="w-full max-h-[300px] rounded bg-black"
+              />
+            ) : isOpenRouterVideoDownloadUrl(stripUrlApiKey(videoUrl)) ? (
+              <p className="text-[10px] text-muted-foreground">Loading video…</p>
+            ) : null}
             <Button
               size="sm"
               variant="ghost"

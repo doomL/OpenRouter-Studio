@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/api-session";
 import { modelUsesDedicatedSpeechApi } from "@/lib/openrouter-audio-routing";
 import { requestOpenRouterSpeech } from "@/lib/openrouter-speech-fetch";
 
@@ -141,6 +142,9 @@ async function handleDedicatedOpenRouterSpeech(
 }
 
 export async function POST(req: NextRequest) {
+  const gate = await requireApiUser();
+  if (!gate.ok) return gate.response;
+
   const apiKey = req.headers.get("x-api-key");
   if (!apiKey) {
     return NextResponse.json({ error: "API key required" }, { status: 401 });

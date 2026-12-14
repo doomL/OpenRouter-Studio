@@ -1,14 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/api-session";
 
 // Stream video directly from OpenRouter — no buffering in memory.
 // Supports Range requests so the browser can seek without re-downloading.
+// The API key is accepted only from the x-api-key header. Query-string keys
+// are rejected so they cannot be written into proxy access logs.
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  // Accept API key from header or query param (needed for <video src="..."> tags)
-  const apiKey =
-    req.headers.get("x-api-key") ||
-    req.nextUrl.searchParams.get("key");
+  const gate = await requireApiUser();
+  if (!gate.ok) return gate.response;
+
+  if (req.nextUrl.searchParams.has("key")) {
+    return NextResponse.json(
+      { error: "API key must be sent in the x-api-key header" },
+      { status: 400 }
+    );
+  }
+
+  const apiKey = req.headers.get("x-api-key");
   if (!apiKey) {
     return NextResponse.json({ error: "API key required" }, { status: 401 });
   }
@@ -19,21 +29,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "jobId required" }, { status: 400 });
   }
 
-  const upstreamUrl = `https://openrouter.ai/api/v1/videos/${encodeURIComponent(jobId)}/content?index=${index}`;
+  const upstreamUrl = `https://openrouter.ai/api/v1/videos/${encodeURIComponent(jobId)}/content?index=${encodeURIComponent(index)}`;
 
   const upstreamHeaders: HeadersInit = {
     Authorization: `Bearer ${apiKey}`,
   };
 
-  // Forward Range header if the browser is seeking
   const rangeHeader = req.headers.get("range");
   if (rangeHeader) {
     upstreamHeaders["Range"] = rangeHeader;
   }
 
   try {
-    // Pass the client's AbortSignal so upstream fetch cancels cleanly when the
-    // client disconnects — prevents "Controller is already closed" errors.
     const res = await fetch(upstreamUrl, {
       headers: upstreamHeaders,
       signal: req.signal,
@@ -50,20 +57,17 @@ export async function GET(req: NextRequest) {
       "Accept-Ranges": "bytes",
     };
 
-    // Forward Content-Length and Content-Range so browser can track progress and seek
     const contentLength = res.headers.get("Content-Length");
     if (contentLength) responseHeaders["Content-Length"] = contentLength;
 
     const contentRange = res.headers.get("Content-Range");
     if (contentRange) responseHeaders["Content-Range"] = contentRange;
 
-    // Stream body directly — never buffer
     return new NextResponse(res.body, {
       status: res.status,
       headers: responseHeaders,
     });
   } catch (e) {
-    // Client disconnected — not a real error, suppress it
     if (e instanceof Error && e.name === "AbortError") return new NextResponse(null, { status: 499 });
     const msg = e instanceof Error ? e.message : "Unknown error";
     return NextResponse.json({ error: msg }, { status: 500 });

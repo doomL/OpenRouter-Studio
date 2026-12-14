@@ -2,6 +2,7 @@ import type { Edge, Node } from "@xyflow/react";
 import JSZip from "jszip";
 import type { NodeOutput, VideoJob } from "@/lib/store";
 import { pickInlineOrBlobUrl } from "@/lib/studio-node-media-url";
+import { stripUrlApiKey } from "@/lib/strip-url-api-key";
 
 function safeSegment(id: string): string {
   return id.replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 80);
@@ -67,6 +68,10 @@ async function fetchMediaBytes(
   url: string,
   apiKey: string
 ): Promise<Uint8Array | null> {
+  if (!url.startsWith("data:") && !url.startsWith("blob:")) {
+    url = stripUrlApiKey(url);
+  }
+
   if (url.startsWith("data:")) {
     const i = url.indexOf("base64,");
     if (i === -1) return null;

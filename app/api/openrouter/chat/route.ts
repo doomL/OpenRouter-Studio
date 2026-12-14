@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { requireApiUser } from "@/lib/api-session";
 import { fetchFromOpenRouter } from "@/lib/openrouter";
-import {
-  bodyMessagesReferenceStudioBlobs,
-  normalizeVisionImageUrlsInBody,
-} from "@/lib/openrouter-normalize-vision-urls";
+import { normalizeVisionImageUrlsInBody } from "@/lib/openrouter-normalize-vision-urls";
 
 export async function POST(req: NextRequest) {
+  const gate = await requireApiUser();
+  if (!gate.ok) return gate.response;
+
   const apiKey = req.headers.get("x-api-key");
   if (!apiKey) {
     return NextResponse.json({ error: "API key required" }, { status: 401 });
@@ -14,20 +14,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as Record<string, unknown>;
-    const session = await auth();
-    const userId = session?.user?.id;
-
-    if (bodyMessagesReferenceStudioBlobs(body) && !userId) {
-      return NextResponse.json(
-        {
-          error: {
-            message:
-              "Sign in is required when sending Studio blob image URLs to the model; the provider cannot fetch private /api/studio/blobs URLs.",
-          },
-        },
-        { status: 401 }
-      );
-    }
+    const userId = gate.userId;
 
     try {
       await normalizeVisionImageUrlsInBody(body, userId);

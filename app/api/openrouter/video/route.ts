@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { requireApiUser } from "@/lib/api-session";
 import { fetchFromOpenRouter } from "@/lib/openrouter";
-import {
-  normalizeVideoImageRefsInBody,
-  videoBodyReferencesStudioBlobs,
-} from "@/lib/openrouter-normalize-vision-urls";
+import { normalizeVideoImageRefsInBody } from "@/lib/openrouter-normalize-vision-urls";
 
 /** Inlining blob images to data URLs can take time for large references. */
 export const maxDuration = 300;
 
 // POST — submit video generation job
 export async function POST(req: NextRequest) {
+  const gate = await requireApiUser();
+  if (!gate.ok) return gate.response;
+
   const apiKey = req.headers.get("x-api-key");
   if (!apiKey) {
     return NextResponse.json({ error: "API key required" }, { status: 401 });
@@ -18,20 +18,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as Record<string, unknown>;
-    const session = await auth();
-    const userId = session?.user?.id;
-
-    if (videoBodyReferencesStudioBlobs(body) && !userId) {
-      return NextResponse.json(
-        {
-          error: {
-            message:
-              "Sign in is required when using Studio library images as video frames or references; OpenRouter cannot fetch private /api/studio/blobs URLs.",
-          },
-        },
-        { status: 401 }
-      );
-    }
+    const userId = gate.userId;
 
     try {
       await normalizeVideoImageRefsInBody(body, userId);
@@ -54,6 +41,9 @@ export async function POST(req: NextRequest) {
 
 // GET — poll video job status
 export async function GET(req: NextRequest) {
+  const gate = await requireApiUser();
+  if (!gate.ok) return gate.response;
+
   const apiKey = req.headers.get("x-api-key");
   if (!apiKey) {
     return NextResponse.json({ error: "API key required" }, { status: 401 });

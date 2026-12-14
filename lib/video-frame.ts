@@ -3,6 +3,7 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { NodeOutput } from "./store";
 import { videoUrlFromPersistedNodeData } from "@/lib/canvas-handles";
+import { materializePlayableVideoUrl } from "@/lib/authed-video-client";
 
 /**
  * For each edge from another node's **video out** to this node's `first_frame` or `last_frame`,
@@ -35,8 +36,13 @@ export async function resolveVideoFrameRefsFromEdges(
     // When continuing a video chain, the first frame of the new clip should be
     // the last frame of the previous clip (and vice-versa for last_frame).
     const which = th === "first_frame" ? "last" : "first";
-    const url = await extractVideoFrameAsDataUrl(videoUrl, which);
-    results.push({ handle: th, url });
+    const playable = await materializePlayableVideoUrl(videoUrl);
+    try {
+      const url = await extractVideoFrameAsDataUrl(playable.src, which);
+      results.push({ handle: th, url });
+    } finally {
+      playable.revoke?.();
+    }
   }
   return results;
 }
