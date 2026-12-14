@@ -319,13 +319,7 @@ function AudioNodeComponent({ id, data }: NodeProps) {
         </div>
 
         <p className="text-[10px] text-muted-foreground leading-snug">
-          Connect a prompt or LLM text output to generate spoken audio. Models that support
-          music or song generation can also be used here via the custom model picker.
-        </p>
-        <p className="text-[10px] text-muted-foreground/85 leading-snug">
-          Models with <code className="text-[9px]">-tts-</code> in the id use OpenRouter&apos;s
-          dedicated <code className="text-[9px]">/audio/speech</code> endpoint automatically; others
-          use streaming chat completions.
+          Generative audio and music via chat completions. For spoken voice, use the Speech node.
         </p>
         <p className="text-[10px] text-muted-foreground/80 leading-snug">
           Some providers only allow streaming audio as <code>pcm16</code>. When that

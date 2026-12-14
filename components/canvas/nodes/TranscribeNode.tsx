@@ -28,6 +28,9 @@ function TranscribeNodeComponent({ id, data }: NodeProps) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const model = (data.model as string) || "";
+  const transcriptionApi = useStudioStore(
+    (s) => s.models?.transcribe.find((m) => m.id === model)?.transcription_api
+  );
   const nodeLabel = (data.label as string) || DEFAULT_NODE_LABEL;
   const instruction =
     (data.instruction as string) ||
@@ -91,6 +94,11 @@ function TranscribeNodeComponent({ id, data }: NodeProps) {
             model,
             audioUrl: audioUrl.trim(),
             instruction: instruct,
+            transcriptionApi:
+              useStudioStore.getState().models?.transcribe.find((m) => m.id === model)
+                ?.transcription_api === "transcriptions"
+                ? "transcriptions"
+                : "chat",
           }),
         },
         { maxAttempts: STUDIO_FETCH_MAX_ATTEMPTS }
@@ -197,6 +205,13 @@ function TranscribeNodeComponent({ id, data }: NodeProps) {
           value={model}
           onChange={(v) => updateNodeData(id, { model: v })}
         />
+        <p className="text-[9px] text-muted-foreground/90 leading-snug">
+          {transcriptionApi === "chat"
+            ? "Chat model with audio input: chat completions."
+            : transcriptionApi === "transcriptions"
+              ? "Speech-to-text model: POST /api/v1/audio/transcriptions."
+              : "Dedicated speech-to-text models use /api/v1/audio/transcriptions. Chat models with audio input stay on chat completions."}
+        </p>
 
         <div>
           <Label className="text-xs text-muted-foreground">Instructions</Label>

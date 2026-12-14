@@ -51,6 +51,7 @@ export function ApiKeyModal({ open, onOpenChange }: ApiKeyModalProps) {
         image?: Model[];
         video?: Model[];
         audio?: Model[];
+        speech?: Model[];
         transcribe?: Model[];
       }>(res);
       if (data.error) {
@@ -63,6 +64,7 @@ export function ApiKeyModal({ open, onOpenChange }: ApiKeyModalProps) {
           image: data.image ?? [],
           video: data.video ?? [],
           audio: data.audio ?? [],
+          speech: data.speech ?? [],
           transcribe: data.transcribe ?? [],
         });
         toast.success("Connection OK — models loaded");

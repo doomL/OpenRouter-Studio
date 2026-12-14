@@ -22,11 +22,12 @@ type ModelsApiPayload = {
   image?: Model[];
   video?: Model[];
   audio?: Model[];
+  speech?: Model[];
   transcribe?: Model[];
 };
 
 interface ModelSelectorProps {
-  category: "text" | "image" | "video" | "audio" | "transcribe";
+  category: "text" | "image" | "video" | "audio" | "speech" | "transcribe";
   value: string;
   onChange: (value: string) => void;
 }
@@ -54,6 +55,7 @@ export function ModelSelector({ category, value, onChange }: ModelSelectorProps)
             image: data.image ?? [],
             video: data.video ?? [],
             audio: data.audio ?? [],
+            speech: data.speech ?? [],
             transcribe: data.transcribe ?? [],
           });
         }

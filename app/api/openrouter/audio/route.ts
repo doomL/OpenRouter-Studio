@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { modelUsesDedicatedSpeechApi } from "@/lib/openrouter-audio-routing";
+import { requestOpenRouterSpeech } from "@/lib/openrouter-speech-fetch";
 
 const OPENROUTER_AUDIO_URL = "https://openrouter.ai/api/v1/chat/completions";
 
@@ -105,82 +106,37 @@ function extractUserTextFromMessages(messages: unknown): string {
   return "";
 }
 
-function speechApiFormatAndOut(requested: string): {
-  response_format: string;
-  formatOut: string;
-  hint?: string;
-} {
-  const r = requested.toLowerCase();
-  if (r === "pcm16") return { response_format: "pcm", formatOut: "pcm16" };
-  if (r === "wav") {
-    return {
-      response_format: "mp3",
-      formatOut: "mp3",
-      hint: "OpenRouter /audio/speech returned mp3 instead of wav (endpoint limitation).",
-    };
-  }
-  if (["mp3", "opus", "aac", "flac"].includes(r)) {
-    return { response_format: r, formatOut: r };
-  }
-  if (r === "pcm") return { response_format: "pcm", formatOut: "pcm16" };
-  return { response_format: "mp3", formatOut: "mp3" };
-}
-
 async function handleDedicatedOpenRouterSpeech(
   body: Record<string, unknown>,
   apiKey: string,
   requestedFormat: string
 ): Promise<NextResponse> {
   const model = String(body.model ?? "");
-  const inputText = extractUserTextFromMessages(body.messages);
-  if (!inputText) {
-    return NextResponse.json(
-      {
-        error:
-          "Dedicated TTS (/audio/speech) needs non-empty user message text. Connect a prompt or upstream text.",
-      },
-      { status: 400 }
-    );
-  }
+  const inputText =
+    typeof body.input === "string" && body.input.trim()
+      ? body.input.trim()
+      : extractUserTextFromMessages(body.messages);
   const audioCfg = (body.audio as Record<string, unknown> | undefined) ?? {};
-  const voiceRaw = audioCfg.voice;
-  const voice =
-    typeof voiceRaw === "string" && voiceRaw.trim() ? voiceRaw.trim() : "alloy";
-
-  const { response_format, formatOut, hint } = speechApiFormatAndOut(requestedFormat);
-
-  const res = await fetch("https://openrouter.ai/api/v1/audio/speech", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      "HTTP-Referer": "https://openrouter-studio.local",
-      "X-Title": "OpenRouter Studio",
-    },
-    body: JSON.stringify({ model, input: inputText, voice, response_format }),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    try {
-      const j = JSON.parse(errText) as Record<string, unknown>;
-      return NextResponse.json(j, { status: res.status });
-    } catch {
-      return NextResponse.json({ error: errText }, { status: res.status });
-    }
-  }
-
-  const buf = Buffer.from(await res.arrayBuffer());
-  const ct =
-    res.headers.get("content-type")?.split(";")[0]?.trim() || "audio/mpeg";
-  const audioDataUrl = `data:${ct};base64,${buf.toString("base64")}`;
-
-  return NextResponse.json({
-    audioDataUrl,
-    transcript: "",
-    format: formatOut,
+  const voiceRaw = audioCfg.voice ?? body.voice;
+  const voice = typeof voiceRaw === "string" ? voiceRaw : undefined;
+  const allowedFormats = Array.isArray(body.allowedFormats)
+    ? body.allowedFormats.filter((x): x is string => typeof x === "string")
+    : undefined;
+  const result = await requestOpenRouterSpeech(apiKey, {
+    model,
+    text: inputText,
+    voice,
     requestedFormat,
-    warning: hint,
+    allowedFormats,
+  });
+  if (!result.ok) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
+  }
+  return NextResponse.json({
+    audioDataUrl: result.audioDataUrl,
+    transcript: "",
+    format: result.format,
+    requestedFormat,
   });
 }
 
@@ -197,8 +153,9 @@ export async function POST(req: NextRequest) {
         ? body.audio.format.trim().toLowerCase()
         : "wav";
 
-    const modelStr = String(body?.model ?? "");
-    if (modelStr && modelUsesDedicatedSpeechApi(modelStr)) {
+    const outputModality =
+      typeof body?.outputModality === "string" ? body.outputModality : undefined;
+    if (modelUsesDedicatedSpeechApi(outputModality)) {
       return handleDedicatedOpenRouterSpeech(body as Record<string, unknown>, apiKey, requestedFormat);
     }
 

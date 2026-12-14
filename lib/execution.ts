@@ -44,7 +44,7 @@ function mergeSourceOutputWithNodeData(
     };
   }
 
-  if (srcNode.type === "audioGen") {
+  if (srcNode.type === "audioGen" || srcNode.type === "speechGen") {
     const d = srcNode.data as Record<string, unknown>;
     const t = d.generatedTranscript;
     const persisted = typeof t === "string" && t.length > 0 ? t : undefined;

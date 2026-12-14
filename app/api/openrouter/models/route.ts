@@ -2,6 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { categorizeModels, type OpenRouterModel } from "@/lib/models";
 import { fetchWithRetry, STUDIO_FETCH_MAX_ATTEMPTS } from "@/lib/fetch-with-retry";
 import {
+  buildAudioCatalog,
+  buildImageCatalog,
+  buildSpeechCatalog,
+  buildTranscriptionCatalog,
+  rowsFromModelsResponse,
+} from "@/lib/openrouter-modality-catalog";
+import {
   enrichVideoModelsWithCapabilities,
   parseVideosModelsApiResponse,
   type VideoGenerationCapabilities,
@@ -12,6 +19,28 @@ const COMMON_HEADERS = {
   "X-Title": "OpenRouter Studio",
 };
 
+function openRouterGet(url: string, apiKey: string) {
+  return fetchWithRetry(
+    url,
+    {
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        ...COMMON_HEADERS,
+      },
+    },
+    { maxAttempts: STUDIO_FETCH_MAX_ATTEMPTS }
+  );
+}
+
+async function readRows(res: Response | null): Promise<unknown[]> {
+  if (!res?.ok) return [];
+  try {
+    return rowsFromModelsResponse(await res.json());
+  } catch {
+    return [];
+  }
+}
+
 export async function GET(req: NextRequest) {
   const apiKey = req.headers.get("x-api-key");
   if (!apiKey) {
@@ -19,32 +48,48 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    // Fetch text/image models from the public v1 API, video ids from v1, and
-    // authoritative per-model constraints from the video models catalog (aspect ratios, durations, etc.).
-    const [frontendRes, videoRes, videosMetaRes] = await Promise.all([
-      fetchWithRetry(
-        "https://openrouter.ai/api/v1/models",
-        {
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            ...COMMON_HEADERS,
-          },
-        },
-        { maxAttempts: STUDIO_FETCH_MAX_ATTEMPTS }
+    // Default /models is text output only. Image, speech, audio, and transcription
+    // catalogs are separate so image-only and TTS models are not dropped.
+    const [
+      frontendRes,
+      videoRes,
+      videosMetaRes,
+      imageGeneralRes,
+      imagesApiRes,
+      audioGeneralRes,
+      speechGeneralRes,
+      speechApiRes,
+      transcriptionGeneralRes,
+      transcriptionApiRes,
+    ] = await Promise.all([
+      openRouterGet("https://openrouter.ai/api/v1/models", apiKey),
+      openRouterGet("https://openrouter.ai/api/v1/models?output_modalities=video", apiKey).catch(
+        () => null
       ),
-      fetchWithRetry(
-        "https://openrouter.ai/api/v1/models?output_modalities=video",
-        {
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            ...COMMON_HEADERS,
-          },
-        },
-        { maxAttempts: STUDIO_FETCH_MAX_ATTEMPTS }
-      ).catch(() => null), // Non-critical — fall back to frontend models if this fails
       fetchWithRetry("https://openrouter.ai/api/v1/videos/models", {
         headers: { ...COMMON_HEADERS },
       }).catch(() => null),
+      openRouterGet(
+        "https://openrouter.ai/api/v1/models?output_modalities=image",
+        apiKey
+      ).catch(() => null),
+      openRouterGet("https://openrouter.ai/api/v1/images/models", apiKey).catch(() => null),
+      openRouterGet(
+        "https://openrouter.ai/api/v1/models?output_modalities=audio",
+        apiKey
+      ).catch(() => null),
+      openRouterGet(
+        "https://openrouter.ai/api/v1/models?output_modalities=speech",
+        apiKey
+      ).catch(() => null),
+      openRouterGet("https://openrouter.ai/api/v1/audio/speech/models", apiKey).catch(() => null),
+      openRouterGet(
+        "https://openrouter.ai/api/v1/models?output_modalities=transcription",
+        apiKey
+      ).catch(() => null),
+      openRouterGet("https://openrouter.ai/api/v1/audio/transcriptions/models", apiKey).catch(
+        () => null
+      ),
     ]);
 
     if (!frontendRes.ok) {
@@ -71,6 +116,41 @@ export async function GET(req: NextRequest) {
       };
     });
     const categorized = categorizeModels(models);
+
+    const [
+      imageGeneralRows,
+      imagesApiRows,
+      audioGeneralRows,
+      speechGeneralRows,
+      speechApiRows,
+      transcriptionGeneralRows,
+      transcriptionApiRows,
+    ] = await Promise.all([
+      readRows(imageGeneralRes),
+      readRows(imagesApiRes),
+      readRows(audioGeneralRes),
+      readRows(speechGeneralRes),
+      readRows(speechApiRes),
+      readRows(transcriptionGeneralRes),
+      readRows(transcriptionApiRes),
+    ]);
+
+    if (imageGeneralRows.length > 0 || imagesApiRows.length > 0) {
+      categorized.image = buildImageCatalog(imageGeneralRows, imagesApiRows);
+    }
+    if (audioGeneralRows.length > 0) {
+      categorized.audio = buildAudioCatalog(audioGeneralRows);
+    }
+    if (speechGeneralRows.length > 0 || speechApiRows.length > 0) {
+      categorized.speech = buildSpeechCatalog(speechGeneralRows, speechApiRows);
+    }
+    if (transcriptionGeneralRows.length > 0 || transcriptionApiRows.length > 0) {
+      categorized.transcribe = buildTranscriptionCatalog(
+        transcriptionGeneralRows,
+        transcriptionApiRows,
+        rawModels
+      );
+    }
 
     let videoCapsById = new Map<string, VideoGenerationCapabilities>();
     if (videosMetaRes?.ok) {
