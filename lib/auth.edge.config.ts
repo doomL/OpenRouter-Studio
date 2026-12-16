@@ -1,5 +1,6 @@
 import type { NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import { NextResponse } from "next/server";
 
 /**
  * Minimal config for Edge middleware: JWT/session only, no Prisma.
@@ -26,11 +27,22 @@ export const edgeAuthConfig = {
   ],
   callbacks: {
     authorized({ auth, request }) {
+      const { pathname } = new URL(request.url);
+
+      if (pathname.startsWith("/api/openrouter/")) {
+        if (!auth?.user) {
+          return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+        return true;
+      }
+
+      // Credential login is unauthenticated; the route itself is rate-limited.
+      if (pathname.startsWith("/api/auth/")) return true;
+
       if (!auth?.user) return false;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const trialEndsAt = (auth.user as any).trialEndsAt as string | null | undefined;
       if (trialEndsAt && new Date(trialEndsAt) < new Date()) {
-        const { pathname } = new URL(request.url);
         if (!pathname.startsWith("/auth/")) {
           return Response.redirect(new URL("/auth/trial-expired", request.url));
         }

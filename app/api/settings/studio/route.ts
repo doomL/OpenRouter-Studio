@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { decryptApiKey, encryptApiKey } from "@/lib/studio-crypto";
+import { redactVideoJobMap, videoJobsLeakApiKey } from "@/lib/strip-url-api-key";
 import { persistStudioGraphMediaToBlobs } from "@/lib/studio-persist-inline-media";
 import type { Prisma } from "@/lib/generated/prisma/client";
 
@@ -48,13 +49,20 @@ export async function GET() {
   } catch {
     apiKey = "";
   }
+  const videoJobs = redactVideoJobMap(row.videoJobs);
+  if (videoJobsLeakApiKey(row.videoJobs)) {
+    await prisma.userStudioState.update({
+      where: { userId },
+      data: { videoJobs: videoJobs as Prisma.InputJsonValue },
+    });
+  }
   return NextResponse.json({
     apiKey,
     theme: row.theme === "light" ? "light" : "dark",
     nodes: row.nodes,
     edges: row.edges,
     workflows: row.workflows,
-    videoJobs: row.videoJobs,
+    videoJobs,
     dynamicHandleCounts: row.dynamicHandleCounts,
   });
 }
@@ -101,7 +109,7 @@ export async function PUT(req: Request) {
   let nodes = jsonField(b.nodes, []);
   let workflows = jsonField(b.workflows, []);
   const edges = jsonField(b.edges, []);
-  const videoJobs = jsonField(b.videoJobs, {});
+  const videoJobs = redactVideoJobMap(jsonField(b.videoJobs, {}));
   const dynamicHandleCounts = jsonField(b.dynamicHandleCounts, {});
 
   const persisted = await persistStudioGraphMediaToBlobs(userId, nodes as never[], workflows as never[]);

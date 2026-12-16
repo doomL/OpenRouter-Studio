@@ -1,6 +1,7 @@
 import type { Node } from "@xyflow/react";
 import { readJsonResponse } from "@/lib/read-json-response";
 import { useStudioStore, type Workflow } from "@/lib/store";
+import { redactVideoJobMap } from "@/lib/strip-url-api-key";
 
 /** Body shape for PUT /api/settings/studio */
 export function getStudioSettingsPayload(overrides?: Partial<{ apiKey: string }>) {
@@ -11,7 +12,7 @@ export function getStudioSettingsPayload(overrides?: Partial<{ apiKey: string }>
     nodes: s.nodes,
     edges: s.edges,
     workflows: s.workflows,
-    videoJobs: s.videoJobs,
+    videoJobs: redactVideoJobMap(s.videoJobs),
     dynamicHandleCounts: s.dynamicHandleCounts,
   };
 }

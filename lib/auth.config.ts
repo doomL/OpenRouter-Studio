@@ -22,9 +22,12 @@ export const authConfig = {
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
 
-        const user = await prisma.user.findUnique({
-          where: { email: credentials.email as string },
-        });
+        const emailRaw = String(credentials.email).trim();
+        const email = emailRaw.toLowerCase();
+        let user = await prisma.user.findUnique({ where: { email } });
+        if (!user && emailRaw !== email) {
+          user = await prisma.user.findUnique({ where: { email: emailRaw } });
+        }
 
         if (!user || !user.password) return null;
 

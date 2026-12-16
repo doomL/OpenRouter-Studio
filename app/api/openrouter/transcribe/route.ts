@@ -1,9 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
-import {
-  parseStudioBlobIdFromRef,
-  resolveImageUrlForOpenRouter,
-} from "@/lib/studio-blob-for-openrouter";
+import { requireApiUser } from "@/lib/api-session";
+import { resolveImageUrlForOpenRouter } from "@/lib/studio-blob-for-openrouter";
 import { parseDataUrlToBuffer } from "@/lib/studio-media-blob-fields";
 import {
   buildTranscriptionApiPayload,
@@ -73,6 +70,9 @@ function messageContentToString(content: unknown): string {
 }
 
 export async function POST(req: NextRequest) {
+  const gate = await requireApiUser();
+  if (!gate.ok) return gate.response;
+
   const apiKey = req.headers.get("x-api-key");
   if (!apiKey) {
     return NextResponse.json({ error: "API key required" }, { status: 401 });
@@ -94,19 +94,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: { message: "audioUrl is required" } }, { status: 400 });
     }
 
-    const session = await auth();
-    const userId = session?.user?.id;
-    if (parseStudioBlobIdFromRef(audioUrl) != null && !userId) {
-      return NextResponse.json(
-        {
-          error: {
-            message:
-              "Sign in is required to transcribe Studio blob audio URLs (private /api/studio/blobs).",
-          },
-        },
-        { status: 401 }
-      );
-    }
+    const userId = gate.userId;
 
     let inputAudio: { data: string; format: string };
     try {

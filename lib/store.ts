@@ -15,6 +15,7 @@ import {
   rebuildDynamicHandleCountsFromEdges,
 } from "@/lib/canvas-handles";
 import { stripNodesForLocalBackup } from "@/lib/studio-local-backup";
+import { redactVideoJobMap, stripUrlApiKey } from "@/lib/strip-url-api-key";
 
 /** Cloud autosave: layout-only changes get a longer debounce (drag, select). */
 export type CloudSaveMutationTier = "layout" | "structural";
@@ -520,7 +521,13 @@ export const useStudioStore = create<StudioState>()(
       videoJobs: {},
       setVideoJob: (nodeId, job) =>
         set((s) => ({
-          videoJobs: { ...s.videoJobs, [nodeId]: job },
+          videoJobs: {
+            ...s.videoJobs,
+            [nodeId]: {
+              ...job,
+              videoUrl: job.videoUrl ? stripUrlApiKey(job.videoUrl) : job.videoUrl,
+            },
+          },
           cloudSaveMutationTier: foldCloudSaveTier(s.cloudSaveMutationTier, "structural"),
         })),
 
@@ -705,7 +712,7 @@ export const useStudioStore = create<StudioState>()(
           workflows: Array.isArray(payload.workflows) ? payload.workflows : [],
           videoJobs:
             payload.videoJobs && typeof payload.videoJobs === "object"
-              ? payload.videoJobs
+              ? redactVideoJobMap(payload.videoJobs)
               : {},
           dynamicHandleCounts: mergeDynamicHandleCounts(fromEdges, fromPayload),
           nodeOutputs: {},
