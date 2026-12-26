@@ -297,6 +297,10 @@ export function MediaLibraryClient() {
                         <div className="absolute inset-0 flex items-center justify-center text-2xl">
                           ▶
                         </div>
+                      ) : item.mimeType.startsWith("model/") ? (
+                        <div className="absolute inset-0 flex items-center justify-center text-2xl">
+                          3D
+                        </div>
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center p-2 text-[10px] text-muted-foreground text-center break-all">
                           {item.mimeType}

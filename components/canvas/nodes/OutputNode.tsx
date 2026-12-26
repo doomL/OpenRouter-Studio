@@ -8,6 +8,8 @@ import { useStudioStore } from "@/lib/store";
 import { HandleLabel } from "@/components/canvas/HandleLabel";
 import { downloadAuthedMedia, useAuthedObjectUrl } from "@/lib/authed-video-client";
 import { isOpenRouterVideoDownloadUrl, stripUrlApiKey } from "@/lib/strip-url-api-key";
+import { GlbViewer } from "@/components/canvas/nodes/GlbViewer";
+import { downloadAuthedGlb, useAuthedGlbUrl } from "@/lib/authed-3d-client";
 
 function OutputNodeComponent({ id, data }: NodeProps) {
   const updateNodeData = useStudioStore((s) => s.updateNodeData);
@@ -16,12 +18,13 @@ function OutputNodeComponent({ id, data }: NodeProps) {
   const nodeLabel = (data.label as string) || "Output";
 
   // Derive display values from upstream nodes only — no effect, no self-write
-  const { text, imageUrl, videoUrl, audioUrl } = useMemo(() => {
+  const { text, imageUrl, videoUrl, audioUrl, modelUrl } = useMemo(() => {
     const incomingEdges = edges.filter((e) => e.target === id);
     let text: string | undefined;
     let imageUrl: string | undefined;
     let videoUrl: string | undefined;
     let audioUrl: string | undefined;
+    let modelUrl: string | undefined;
 
     for (const edge of incomingEdges) {
       const src = nodeOutputs[edge.source];
@@ -41,11 +44,15 @@ function OutputNodeComponent({ id, data }: NodeProps) {
       if (th === "audio_url" && src.audio_url) {
         audioUrl = src.audio_url;
       }
+      if (th === "model_url" && src.model_url) {
+        modelUrl = src.model_url;
+      }
     }
-    return { text, imageUrl, videoUrl, audioUrl };
+    return { text, imageUrl, videoUrl, audioUrl, modelUrl };
   }, [id, edges, nodeOutputs]);
 
   const playableVideoUrl = useAuthedObjectUrl(videoUrl);
+  const playableModelUrl = useAuthedGlbUrl(modelUrl);
 
   const handleDownload = useCallback(
     (url: string, ext: string) => {
@@ -134,7 +141,25 @@ function OutputNodeComponent({ id, data }: NodeProps) {
           </div>
         )}
 
-        {!text && !imageUrl && !videoUrl && !audioUrl && (
+        {modelUrl && (
+          <div className="space-y-1">
+            {playableModelUrl ? (
+              <GlbViewer src={playableModelUrl} alt="3D output" />
+            ) : (
+              <p className="text-[10px] text-muted-foreground">Loading 3D model…</p>
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 text-[10px] w-full"
+              onClick={() => void downloadAuthedGlb(modelUrl, `output-${id}.glb`)}
+            >
+              Download GLB
+            </Button>
+          </div>
+        )}
+
+        {!text && !imageUrl && !videoUrl && !audioUrl && !modelUrl && (
           <div className="py-8 text-center text-sm text-muted-foreground">
             Connect a node to see output
           </div>
@@ -153,9 +178,13 @@ function OutputNodeComponent({ id, data }: NodeProps) {
         className="!w-3 !h-3 !bg-blue-400 !border-2 !border-blue-600" />
       <HandleLabel label="video" side="left" top="70%" />
 
-      <Handle type="target" position={Position.Left} id="audio_url" style={{ top: "85%" }}
+      <Handle type="target" position={Position.Left} id="audio_url" style={{ top: "78%" }}
         className="!w-3 !h-3 !bg-pink-400 !border-2 !border-pink-600" />
-      <HandleLabel label="audio" side="left" top="85%" />
+      <HandleLabel label="audio" side="left" top="78%" />
+
+      <Handle type="target" position={Position.Left} id="model_url" style={{ top: "90%" }}
+        className="!w-3 !h-3 !bg-indigo-400 !border-2 !border-indigo-600" />
+      <HandleLabel label="3d" side="left" top="90%" />
     </div>
   );
 }

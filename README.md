@@ -6,7 +6,7 @@
 <h1 align="center">OpenRouter Studio</h1>
 
 <p align="center">
-  <strong>Visual node canvas</strong> for chaining <strong>LLM</strong>, <strong>image</strong>, and <strong>video</strong> models via <a href="https://openrouter.ai">OpenRouter</a>. Wire nodes, run pipelines—no glue code.
+  <strong>Visual node canvas</strong> for chaining <strong>LLM</strong>, <strong>image</strong>, <strong>video</strong>, and <strong>3D</strong> models via <a href="https://openrouter.ai">OpenRouter</a>. Wire nodes, run pipelines, no glue code.
 </p>
 
 <p align="center">
@@ -37,7 +37,7 @@
 | | |
 |--|--|
 | **Canvas** | Drag nodes from a palette, connect outputs to inputs, run one node or **Run all** in dependency order. |
-| **Models** | Anything OpenRouter exposes—chat, vision-capable models, image generators, video jobs (including alpha APIs where applicable). |
+| **Models** | Anything OpenRouter exposes: chat, vision-capable models, image generators, video jobs, and 3D Generation (Alpha) GLB jobs. |
 | **Your key** | Bring your own OpenRouter API key; usage is billed by OpenRouter. The app proxies requests through your server so the key is not sent straight from the browser to `openrouter.ai`. |
 | **Accounts** | Sign up to sync **encrypted API key** (with `AUTH_SECRET`), **canvas**, **saved workflows**, **theme**, and **video job metadata** in **PostgreSQL**—resume on another device. |
 | **Self-host** | Run locally or in Docker; export/import workflows as JSON for backups. |
@@ -149,9 +149,9 @@ Compose may load **`.env`**; it sets **`AUTH_TRUST_HOST=true`** for port mapping
 ## How it works
 
 1. After sign-in, the studio loads your saved state from the server; edits debounce and sync automatically.
-2. Add **Prompt**, **LLM**, **Image**, **Video**, input nodes, **Notes**, and **Output**; connect compatible handles.
+2. Add **Prompt**, **LLM**, **Image**, **Video**, **3D**, input nodes, **Notes**, and **Output**; connect compatible handles.
 3. Choose models and parameters per node; run steps individually or use **Run all** where supported.
-4. Server route handlers call OpenRouter with your key; video flows use polling and proxied downloads.
+4. Server route handlers call OpenRouter with your key; video and 3D flows use polling and proxied downloads. 3D jobs save a `.glb` (`model/gltf-binary`) into studio storage when object storage is configured.
 
 For payload details and model notes, see **`openrouter-studio-prompt.md`** and **`app/api/openrouter/`**.
 

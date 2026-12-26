@@ -44,6 +44,7 @@ components/
 │       ├── LLMNode.tsx       → Nodo chat/completions LLM (con vision)
 │       ├── ImageNode.tsx     → Nodo image generation (multi-reference)
 │       ├── VideoNode.tsx     → Nodo video generation (first frame, char ref, style ref)
+│       ├── ThreeDNode.tsx    → Nodo 3D Generation Alpha (text/image to GLB)
 │       ├── OutputNode.tsx    → Nodo visualizzazione output
 │       └── index.ts          → Export nodeTypes per React Flow
 ├── ui/
@@ -136,6 +137,15 @@ Il canvas deve supportare:
 - Player video inline (tag `<video controls>`) quando l'output è disponibile
 - Warning inline non bloccante se il modello selezionato non supporta uno degli input immagine connessi
 
+**ThreeDNode** (3D Generation Alpha)
+- Handle di input: `prompt` (text-to-3D) oppure `image_url` (image-to-3D), piu viste opzionali `back_view`, `left_view`, `right_view`
+- Handle di output: `model_url` (file GLB)
+- Discovery modelli da `GET /api/alpha/3d/models` con fallback `tencent/hy-3d-3.6`
+- Parametri: `enable_pbr`, `face_count` (3000-1500000), formato `glb`
+- Polling del job fino a `completed` / `failed` / `expired`
+- Viewer GLB interattivo nel nodo, download `.glb`, vista espansa
+- Badge Alpha e costo stimato
+
 **Implementazione handle dinamici (pattern da seguire per `image_ref_N` e `character_ref_N`):**
 ```typescript
 // Nel nodo, tenere traccia di quanti handle dinamici mostrare
@@ -153,9 +163,9 @@ dynamicHandleCounts: Record<nodeId, { image_ref: number, character_ref: number }
 ```
 
 **OutputNode** (visualizzatore)
-- Handle di input: `text` (string), `image_url` (string), `video_url` (string) — accetta qualsiasi tipo
-- Visualizza automaticamente il tipo corretto: testo formattato, immagine fullsize, video player
-- Pulsante download per immagini e video
+- Handle di input: `text` (string), `image_url` (string), `video_url` (string), `model_url` (GLB)
+- Visualizza automaticamente il tipo corretto: testo formattato, immagine fullsize, video player, viewer 3D
+- Pulsante download per immagini, video e GLB
 
 **Modelli video disponibili (alpha OpenRouter):**
 - `google/veo-3.1` — duration: 4/6/8s, resolution: 720p/1080p/4K, aspect: 16:9/9:16, audio: sì, input_references: fino a 4 (1 i2v + 3 ref)

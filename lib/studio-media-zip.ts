@@ -18,6 +18,8 @@ function defaultNodeLabelByType(type: string): string {
       return "Image Generation";
     case "videoGen":
       return "Video Generation";
+    case "threeDGen":
+      return "3D Generation";
     case "llm":
       return "LLM Chat";
     case "prompt":
@@ -37,6 +39,7 @@ function extFromDataUrl(url: string): string {
   if (/^data:video\/webm/i.test(url)) return "webm";
   if (/^data:video\/mp4/i.test(url)) return "mp4";
   if (/^data:video\//i.test(url)) return "mp4";
+  if (/^data:model\/gltf/i.test(url)) return "glb";
   return "bin";
 }
 
@@ -50,6 +53,7 @@ function guessExtFromUrl(url: string): string {
   if (lower.endsWith(".webm") || lower.includes(".webm")) return "webm";
   if (lower.endsWith(".mp4") || lower.includes(".mp4")) return "mp4";
   if (lower.includes("/video/") || lower.includes("video")) return "mp4";
+  if (lower.endsWith(".glb") || lower.includes(".glb") || lower.includes("gltf")) return "glb";
   return "bin";
 }
 
@@ -271,6 +275,15 @@ export async function buildStudioMediaZip(
         if (out?.video_url) await addUrl(out.video_url, `${sid}-video`);
         const job = videoJobs[node.id];
         await addUrl(job?.videoUrl, `${sid}-job-url`);
+        break;
+      }
+      case "threeDGen": {
+        const persisted = pickInlineOrBlobUrl(
+          d.outputModelDataUrl as string | undefined,
+          d.outputModelDataUrlBlobId as string | undefined
+        );
+        if (persisted) await addUrl(persisted, `${sid}-model-persisted`);
+        if (out?.model_url) await addUrl(out.model_url, `${sid}-model`);
         break;
       }
       case "output": {

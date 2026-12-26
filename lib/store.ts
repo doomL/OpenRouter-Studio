@@ -55,6 +55,7 @@ export interface NodeOutput {
   image_base64?: string;
   video_url?: string;
   audio_url?: string;
+  model_url?: string;
   status: "idle" | "loading" | "done" | "error";
   error?: string;
 }
@@ -146,6 +147,7 @@ const HANDLE_TYPES: Record<string, string> = {
   image_base64: "image",
   video_url: "video",
   audio_url: "audio",
+  model_url: "3d",
 };
 
 function getHandleType(handleId: string): string {
@@ -153,6 +155,15 @@ function getHandleType(handleId: string): string {
   if (handleId.startsWith("image_ref_") || handleId === "first_frame" ||
       handleId === "last_frame" || handleId === "style_ref") return "image";
   if (handleId.startsWith("character_ref_")) return "image";
+  if (
+    handleId === "back_view" ||
+    handleId === "left_view" ||
+    handleId === "right_view" ||
+    handleId === "top_view" ||
+    handleId === "bottom_view"
+  ) {
+    return "image";
+  }
   return "any";
 }
 
