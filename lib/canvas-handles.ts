@@ -62,6 +62,17 @@ export function videoUrlFromPersistedNodeData(node: Node | undefined): string | 
   }
 }
 
+/** GLB URL from `node.data` when `nodeOutputs` is empty (persisted / after sync). */
+export function modelUrlFromPersistedNodeData(node: Node | undefined): string | undefined {
+  if (!node) return undefined;
+  const d = node.data as Record<string, unknown>;
+  if (node.type !== "threeDGen") return undefined;
+  return pickInlineOrBlobUrl(
+    d.outputModelDataUrl as string | undefined,
+    d.outputModelDataUrlBlobId as string | undefined
+  );
+}
+
 /**
  * Restore dynamic handle counts from edges (import/export JSON omits `dynamicHandleCounts`).
  */

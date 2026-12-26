@@ -13,5 +13,6 @@ export function extensionForMime(mime: string): string {
   if (m === "video/mp4") return "mp4";
   if (m === "video/webm") return "webm";
   if (m === "video/quicktime") return "mov";
+  if (m === "model/gltf-binary" || m === "model/gltf+json") return "glb";
   return "bin";
 }

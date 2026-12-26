@@ -68,6 +68,21 @@ function mergeSourceOutputWithNodeData(
     };
   }
 
+  if (srcNode.type === "threeDGen") {
+    const d = srcNode.data as Record<string, unknown>;
+    const persisted = pickInlineOrBlobUrl(
+      d.outputModelDataUrl as string | undefined,
+      d.outputModelDataUrlBlobId as string | undefined
+    );
+    const modelUrl = base?.model_url ?? persisted;
+    if (!modelUrl) return base;
+    return {
+      ...(base ?? {}),
+      model_url: modelUrl,
+      status: base?.status === "error" ? "error" : (base?.status ?? "done"),
+    };
+  }
+
   if (srcNode.type === "videoGen") {
     const d = srcNode.data as Record<string, unknown>;
     const persisted = pickInlineOrBlobUrl(
@@ -147,6 +162,9 @@ export function getNodeInputs(
     if (sourceHandle === "audio_url") {
       inputs[targetHandle || "audio_url"] = sourceOutput.audio_url;
     }
+    if (sourceHandle === "model_url") {
+      inputs[targetHandle || "model_url"] = sourceOutput.model_url;
+    }
   }
 
   return inputs;
@@ -174,7 +192,12 @@ export function getImageRefInputs(
       targetHandle === "first_frame" ||
       targetHandle === "last_frame" ||
       targetHandle === "style_ref" ||
-      targetHandle === "image_url"
+      targetHandle === "image_url" ||
+      targetHandle === "back_view" ||
+      targetHandle === "left_view" ||
+      targetHandle === "right_view" ||
+      targetHandle === "top_view" ||
+      targetHandle === "bottom_view"
     ) {
       const sourceOutput = nodeOutputs[edge.source];
       let url =
@@ -215,7 +238,12 @@ export function imageRefSourcesSignature(
       th !== "first_frame" &&
       th !== "last_frame" &&
       th !== "style_ref" &&
-      th !== "image_url"
+      th !== "image_url" &&
+      th !== "back_view" &&
+      th !== "left_view" &&
+      th !== "right_view" &&
+      th !== "top_view" &&
+      th !== "bottom_view"
     ) {
       continue;
     }

@@ -11,6 +11,7 @@ const HEAVY_NODE_DATA_KEYS = new Set([
   "preKeyImage",
   "outputImage",
   "videoDataUrl",
+  "outputModelDataUrl",
 ]);
 
 /** Strip only when value is an inline data URL (keep normal https URLs). */

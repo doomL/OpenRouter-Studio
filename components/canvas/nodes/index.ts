@@ -6,6 +6,7 @@ import { LLMNode } from "./LLMNode";
 import { ImageNode } from "./ImageNode";
 import { BackgroundRemovalNode } from "./BackgroundRemovalNode";
 import { VideoNode } from "./VideoNode";
+import { ThreeDNode } from "./ThreeDNode";
 import { AudioNode } from "./AudioNode";
 import { SpeechNode } from "./SpeechNode";
 import { TranscribeNode } from "./TranscribeNode";
@@ -21,6 +22,7 @@ export const nodeTypes: NodeTypes = {
   imageGen: ImageNode,
   bgRemove: BackgroundRemovalNode,
   videoGen: VideoNode,
+  threeDGen: ThreeDNode,
   audioGen: AudioNode,
   speechGen: SpeechNode,
   transcribe: TranscribeNode,
@@ -78,6 +80,13 @@ export const nodeDefinitions = [
     description: "Generate videos",
     color: "bg-blue-700",
     icon: "clapperboard",
+  },
+  {
+    type: "threeDGen",
+    label: "3D Gen",
+    description: "Generate 3D GLB models",
+    color: "bg-indigo-700",
+    icon: "box",
   },
   {
     type: "audioGen",

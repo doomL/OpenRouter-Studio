@@ -18,6 +18,11 @@ export const STUDIO_BLOB_MEDIA_FIELDS: StudioBlobMediaFieldSpec[] = [
     blobIdKey: "outputVideoDataUrlBlobId",
     kind: "outputVideoDataUrl",
   },
+  {
+    dataKey: "outputModelDataUrl",
+    blobIdKey: "outputModelDataUrlBlobId",
+    kind: "outputModelDataUrl",
+  },
   { dataKey: "preKeyImage", blobIdKey: "preKeyImageBlobId", kind: "preKeyImage" },
   { dataKey: "outputImage", blobIdKey: "outputImageBlobId", kind: "outputImage" },
   {
