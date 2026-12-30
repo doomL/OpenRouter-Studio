@@ -23,11 +23,17 @@
 </p>
 
 <p align="center">
+  <a href="https://openrouterstudio.lauritodomenico.com"><strong>Live app</strong></a>
+  &nbsp;·&nbsp;
   <a href="https://github.com/doomL/OpenRouter-Studio">GitHub</a>
   &nbsp;·&nbsp;
   <a href="https://openrouter.ai">OpenRouter</a>
   &nbsp;·&nbsp;
   <a href="https://github.com/doomL/OpenRouter-Studio/stargazers"><img src="https://img.shields.io/github/stars/doomL/OpenRouter-Studio?style=flat-square&logo=github&label=stars" alt="GitHub stars" /></a>
+</p>
+
+<p align="center">
+  <img src="docs/demo.gif" width="860" alt="Wiring a prompt, image and video node on the OpenRouter Studio canvas, then saving the workflow" />
 </p>
 
 ---
